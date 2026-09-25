@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://benedyktdryl.github.io/gpt-organizer/sitemap.xml
