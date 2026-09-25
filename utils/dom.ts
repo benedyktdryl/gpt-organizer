@@ -24,24 +24,77 @@ export function extractGizmoIdFromProjectHref(href: string | null): string | nul
   return match ? (normalizeGizmoId(match[1]) ?? null) : null;
 }
 
-export function parseConversationLink(anchor: Element): ConversationRow | null {
-  if (!(anchor instanceof HTMLAnchorElement)) return null;
-  if (!anchor.matches(SELECTORS.conversationLink)) return null;
+const CONVERSATION_KEY_RE = /conversation:([0-9a-f-]{36})/i;
+const ROW_ID_ATTR = 'data-gpt-organizer-row';
 
-  let id = extractConversationId(anchor.getAttribute('href'));
+type ReactFiber = {
+  return?: ReactFiber | null;
+  memoizedProps?: {
+    item?: { conversation?: { id?: unknown } };
+    conversation?: { id?: unknown };
+  };
+};
+
+/** Project chats keep their id on a React prop, not a DOM attribute. */
+function conversationIdFromFiber(node: Element): string | null {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'));
+  if (!key) return null;
+  let fiber = (node as unknown as Record<string, ReactFiber | undefined>)[key] ?? null;
+  for (let depth = 0; depth < 8 && fiber; depth += 1) {
+    const id =
+      fiber.memoizedProps?.item?.conversation?.id ??
+      fiber.memoizedProps?.conversation?.id;
+    if (typeof id === 'string' && UUID_RE.test(id)) return id;
+    fiber = fiber.return ?? null;
+  }
+  return null;
+}
+
+export function findConversationElement(conversationId: string): HTMLElement | null {
+  const escaped = CSS.escape(conversationId);
+  const marked =
+    document.querySelector(`[${SELECTORS.conversationKey}="chatgpt:conversation:${escaped}"]`) ??
+    document.querySelector(`[${ROW_ID_ATTR}="${escaped}"]`) ??
+    document.querySelector(`a[data-sidebar-item="true"][href*="/c/${escaped}"]`);
+  if (marked instanceof HTMLElement) return marked;
+
+  for (const node of document.querySelectorAll(SELECTORS.conversationLink)) {
+    if (!(node instanceof HTMLElement)) continue;
+    if (conversationIdFromFiber(node) === conversationId) return node;
+  }
+  return null;
+}
+
+function titleFromRow(row: Element, fallback: string): string {
+  return (
+    row.querySelector('[role="button"]')?.getAttribute('aria-label')?.trim() ||
+    row.getAttribute('aria-label')?.trim() ||
+    row.querySelector('[data-thread-title]')?.textContent?.trim() ||
+    row.querySelector('.truncate span')?.textContent?.trim() ||
+    row.textContent?.trim() ||
+    fallback
+  );
+}
+
+export function parseConversationLink(node: Element): ConversationRow | null {
+  if (!(node instanceof HTMLElement)) return null;
+  if (!node.matches(SELECTORS.conversationLink)) return null;
+
+  const key = node.getAttribute(SELECTORS.conversationKey);
+  let id = key?.match(CONVERSATION_KEY_RE)?.[1] ?? null;
+  if (!id && node instanceof HTMLAnchorElement) {
+    id = extractConversationId(node.getAttribute('href'));
+  }
   if (!id) {
-    const trigger = anchor.querySelector(SELECTORS.optionsButton);
+    const trigger = node.querySelector('[data-conversation-options-trigger]');
     id = trigger?.getAttribute('data-conversation-options-trigger') ?? null;
   }
+  if (!id) id = node.getAttribute(SELECTORS.rowId);
+  if (!id) id = conversationIdFromFiber(node);
   if (!id || !UUID_RE.test(id)) return null;
 
-  const title =
-    anchor.getAttribute('aria-label')?.trim() ||
-    anchor.querySelector('.truncate span')?.textContent?.trim() ||
-    anchor.textContent?.trim() ||
-    id;
-
-  return { id, title, element: anchor };
+  node.setAttribute(ROW_ID_ATTR, id);
+  return { id, title: titleFromRow(node, id), element: node };
 }
 
 /** Conversation rows in sidebar DOM order (top → bottom). */
@@ -67,13 +120,20 @@ export function findProjectsInSidebar(
   const projects: Array<{ id: string; title: string }> = [];
 
   for (const link of links) {
-    if (!(link instanceof HTMLAnchorElement)) continue;
-    const id = extractGizmoIdFromProjectHref(link.getAttribute('href'));
+    if (!(link instanceof HTMLElement)) continue;
+    const containerId = link.getAttribute('data-sidebar-project-container-id');
+    const fromContainer = containerId?.match(/project:(g-p-[a-f0-9]+)/i)?.[1] ?? null;
+    const id =
+      (fromContainer ? normalizeGizmoId(fromContainer) : null) ??
+      (link instanceof HTMLAnchorElement
+        ? extractGizmoIdFromProjectHref(link.getAttribute('href'))
+        : null);
     if (!id) continue;
     const title =
+      link.querySelector('[data-thread-title], [data-sidebar-item-title]')?.textContent?.trim() ||
       link.getAttribute('aria-label')?.trim() ||
       link.querySelector('.truncate span')?.textContent?.trim() ||
-      link.textContent?.trim() ||
+      link.textContent?.split('\n')[0]?.trim() ||
       id;
     projects.push({ id, title });
   }
@@ -98,10 +158,29 @@ export function findSidebarContainer(): Element | null {
   return document.querySelector('nav, aside');
 }
 
+/** Drop a conversation row from the sidebar. ChatGPT does not do this after an API delete. */
+export function removeSidebarConversation(conversationId: string): boolean {
+  const row = findConversationElement(conversationId);
+  if (!row) return false;
+  row.remove();
+  return true;
+}
+
+/** Leave the open chat when it was just deleted, so the main view is not a removed thread. */
+export function leaveConversationIfOpen(conversationIds: readonly string[]): void {
+  const path = location.pathname;
+  if (!conversationIds.some((id) => path.includes(`/c/${id}`))) return;
+  location.assign('/');
+}
+
 export function findOptionsButton(conversationId: string): Element | null {
-  return document.querySelector(
+  const legacy = document.querySelector(
     `[data-conversation-options-trigger="${conversationId}"]`,
   );
+  if (legacy) return legacy;
+
+  const row = findConversationElement(conversationId);
+  return row?.querySelector('button[aria-haspopup="menu"]') ?? null;
 }
 
 function normalizeLabel(text: string | null | undefined): string {

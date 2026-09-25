@@ -1,4 +1,4 @@
-import { findVisibleConversations } from './dom';
+import { findVisibleConversations, removeSidebarConversation } from './dom';
 import type { ConversationRow } from './types';
 
 const WRAP_CLASS = 'gpt-organizer-checkbox-wrap';
@@ -11,6 +11,8 @@ const ID_ATTR = 'data-conversation-id';
 export class SidebarSelection {
   readonly selected = new Set<string>();
   private rangeAnchorId: string | null = null;
+  /** Deleted in this page session. React may redraw the row from a stale list. */
+  private readonly hiddenIds = new Set<string>();
   private readonly checkboxById = new Map<string, HTMLInputElement>();
   private readonly onChange: () => void;
 
@@ -35,6 +37,21 @@ export class SidebarSelection {
     this.onChange();
   }
 
+  /** Remove successfully deleted chats from the sidebar and keep them out if React redraws them. */
+  hideDeleted(ids: readonly string[]): void {
+    for (const id of ids) {
+      this.hiddenIds.add(id);
+      this.selected.delete(id);
+      this.checkboxById.get(id)?.closest(`.${WRAP_CLASS}`)?.remove();
+      this.checkboxById.delete(id);
+      removeSidebarConversation(id);
+    }
+    if (this.rangeAnchorId && this.hiddenIds.has(this.rangeAnchorId)) {
+      this.rangeAnchorId = null;
+    }
+    this.onChange();
+  }
+
   sync(enabled: boolean): void {
     if (!enabled) {
       this.removeAllCheckboxDom();
@@ -48,7 +65,16 @@ export class SidebarSelection {
     const convs = findVisibleConversations();
     const visibleIds = new Set(convs.map((c) => c.id));
 
-    for (const conv of convs) this.mountCheckbox(conv);
+    for (const conv of convs) {
+      if (!this.hiddenIds.has(conv.id)) continue;
+      removeSidebarConversation(conv.id);
+      visibleIds.delete(conv.id);
+    }
+
+    for (const conv of convs) {
+      if (this.hiddenIds.has(conv.id)) continue;
+      this.mountCheckbox(conv);
+    }
 
     for (const [id, input] of this.checkboxById.entries()) {
       if (visibleIds.has(id)) continue;
@@ -120,9 +146,11 @@ export class SidebarSelection {
     // Capture: run before the sidebar <a> link handles the click
     wrap.addEventListener('click', activate, true);
 
-    const row = conv.element.querySelector('.flex.min-w-0.grow') ?? conv.element.firstElementChild;
-    if (row?.parentElement === conv.element) conv.element.insertBefore(wrap, row);
-    else conv.element.prepend(wrap);
+    const host =
+      conv.element.querySelector<HTMLElement>('[role="button"] .flex.h-full.w-full') ??
+      conv.element.querySelector<HTMLElement>('.flex.min-w-0.grow') ??
+      conv.element;
+    host.prepend(wrap);
 
     this.checkboxById.set(conv.id, input);
   }

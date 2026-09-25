@@ -11,6 +11,7 @@ import {
   findOptionsButton,
   findProjectsInSidebar,
   findVisibleConversations,
+  leaveConversationIfOpen,
   normalizeGizmoId,
 } from './dom';
 import {
@@ -411,6 +412,14 @@ async function applyPendingPlan(): Promise<void> {
     if (i < actionable.length - 1) await api.sleep(DELETE_DELAY_MS);
   }
 
+  const deletedIds = results
+    .filter((result, index) => result.ok && actionable[index]?.action === 'delete')
+    .map((result) => result.id);
+  if (deletedIds.length) {
+    selection.hideDeleted(deletedIds);
+    leaveConversationIfOpen(deletedIds);
+  }
+
   logBatch(
     'import-plan',
     results,
@@ -731,6 +740,9 @@ async function deleteSelected(): Promise<void> {
     reason: 'User confirmed batch delete in organizer (PATCH is_visible: false)',
     defaultAction: 'delete',
   }, 'success', titlesBefore);
+  const deletedIds = results.filter((result) => result.ok).map((result) => result.id);
+  selection.hideDeleted(deletedIds);
+  leaveConversationIfOpen(deletedIds);
   busy = false;
   selection.clear();
   syncCheckboxes();

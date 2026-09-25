@@ -394,15 +394,21 @@ html.dark .gpt-organizer-move select:hover {
 }
 
 input.gpt-organizer-checkbox {
+  appearance: auto;
+  -webkit-appearance: checkbox;
   width: 15px;
   height: 15px;
   margin: 0;
-  accent-color: var(--go-accent);
+  accent-color: var(--go-accent, #10a37f);
   cursor: pointer;
   pointer-events: none;
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
 }
 
-a[data-sidebar-item='true']:has(.gpt-organizer-checkbox-wrap) {
+a[data-sidebar-item='true']:has(.gpt-organizer-checkbox-wrap),
+[role='button'].sidebar-item:has(.gpt-organizer-checkbox-wrap) .flex.h-full {
   display: flex;
   align-items: center;
 }

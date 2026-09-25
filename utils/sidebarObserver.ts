@@ -23,7 +23,9 @@ function isRelevantMutation(m: MutationRecord, isOrganizerNode: (n: Node) => boo
   if (m.type === 'attributes') {
     return (
       m.attributeName === 'href' ||
-      m.attributeName === 'data-conversation-options-trigger'
+      m.attributeName === 'data-conversation-options-trigger' ||
+      m.attributeName === 'data-sidebar-chatgpt-conversation-key' ||
+      m.attributeName === 'data-gpt-organizer-row'
     );
   }
 
@@ -75,7 +77,12 @@ export function startSidebarObserver(options: SidebarObserverOptions): () => voi
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['href', 'data-conversation-options-trigger'],
+      attributeFilter: [
+        'href',
+        'data-conversation-options-trigger',
+        'data-sidebar-chatgpt-conversation-key',
+        'data-gpt-organizer-row',
+      ],
     });
   };
 

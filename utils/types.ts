@@ -3,7 +3,7 @@ export type GptProject = { id: string; title: string };
 export type ConversationRow = {
   id: string;
   title: string;
-  element: HTMLAnchorElement;
+  element: HTMLElement;
 };
 
 export type BatchResult = {
