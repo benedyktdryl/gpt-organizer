@@ -385,11 +385,15 @@ html.dark .gpt-organizer-move select:hover {
 .gpt-organizer-checkbox-wrap {
   display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
-  margin-inline-end: 6px;
+  align-self: center;
+  flex: 0 0 auto;
+  height: auto;
+  margin: 0 0 0 -8px;
+  padding: 4px 2px 4px 8px;
   cursor: pointer;
   position: relative;
-  z-index: 1;
+  z-index: 5;
+  pointer-events: auto;
   user-select: none;
 }
 
@@ -401,14 +405,17 @@ input.gpt-organizer-checkbox {
   margin: 0;
   accent-color: var(--go-accent, #10a37f);
   cursor: pointer;
-  pointer-events: none;
+  pointer-events: auto;
   position: relative;
   z-index: 2;
   flex-shrink: 0;
 }
 
-a[data-sidebar-item='true']:has(.gpt-organizer-checkbox-wrap),
-[role='button'].sidebar-item:has(.gpt-organizer-checkbox-wrap) .flex.h-full {
+[data-thread-title-trigger]:has(.gpt-organizer-checkbox-wrap) {
+  gap: 4px;
+}
+
+a[data-sidebar-item='true']:has(.gpt-organizer-checkbox-wrap) {
   display: flex;
   align-items: center;
 }
