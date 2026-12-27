@@ -136,23 +136,52 @@ export class SidebarSelection {
     input.setAttribute('aria-label', `Select ${conv.title}`);
     wrap.appendChild(input);
 
-    const activate = (event: MouseEvent) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      this.onRowActivate(conv.id, event);
-    };
+    this.guardRowClicks(conv.element);
 
-    // Capture: run before the sidebar <a> link handles the click
-    wrap.addEventListener('click', activate, true);
-
-    const host =
-      conv.element.querySelector<HTMLElement>('[role="button"] .flex.h-full.w-full') ??
-      conv.element.querySelector<HTMLElement>('.flex.min-w-0.grow') ??
-      conv.element;
-    host.prepend(wrap);
+    const title = conv.element.querySelector('[data-thread-title]');
+    const trigger = title?.closest('[data-thread-title-trigger]');
+    if (trigger) trigger.prepend(wrap);
+    else if (title?.parentElement) title.parentElement.insertBefore(wrap, title);
+    else conv.element.prepend(wrap);
 
     this.checkboxById.set(conv.id, input);
+  }
+
+  /** The row is a button and navigates on pointerdown. Stop that when the press is on the checkbox. */
+  private guardRowClicks(row: HTMLElement): void {
+    if (row.dataset.gptOrganizerGuard === '1') return;
+    row.dataset.gptOrganizerGuard = '1';
+    const guard = (event: Event) => this.onRowPointer(event);
+    row.addEventListener('pointerdown', guard, true);
+    row.addEventListener('mousedown', guard, true);
+    row.addEventListener('pointerup', guard, true);
+    row.addEventListener('mouseup', guard, true);
+    row.addEventListener('click', guard, true);
+  }
+
+  private onRowPointer(event: Event): void {
+    if (!(event instanceof MouseEvent) || event.button !== 0) return;
+    const row = event.currentTarget;
+    if (!(row instanceof Element)) return;
+    const wrap = row.querySelector<HTMLElement>(`.${WRAP_CLASS}`);
+    if (!wrap) return;
+
+    const target = event.target;
+    const onWrap = target instanceof Node && wrap.contains(target);
+    const rect = wrap.getBoundingClientRect();
+    const inside =
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom;
+    if (!onWrap && !inside) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    if (event.type !== 'pointerdown') return;
+    const id = wrap.getAttribute(ID_ATTR);
+    if (id) this.onRowActivate(id, event);
   }
 
   private onRowActivate(conversationId: string, event: MouseEvent): void {
